@@ -3,22 +3,34 @@
 import { useRef, useState } from "react";
 import { ArrowRightIcon } from "lucide-react";
 import { cn } from "cn";
+import { sendJson } from "@/lib/api";
 import { emailProblem } from "@/lib/validate-email";
 import { Input } from "@/components/ui/input";
 import { lineControl } from "@/components/storefront/line-control";
+import { Trap } from "@/components/storefront/trap";
 
-/** Validation only. No mailing list is connected in this phase, and the message says so. */
+/** Adds the address to the store's own list, which staff see in the admin. */
 export function NewsletterForm() {
   const input = useRef(null);
   const [problem, setProblem] = useState(null);
-  const [checked, setChecked] = useState(false);
+  const [state, setState] = useState("ready");
 
-  function onSubmit(event) {
+  async function onSubmit(event) {
     event.preventDefault();
-    const found = emailProblem(input.current.value);
+    if (state === "sending") return;
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const found = emailProblem(values.email);
     setProblem(found);
-    setChecked(!found);
-    if (found) input.current.focus();
+    if (found) return input.current.focus();
+    setState("sending");
+    try {
+      await sendJson("/api/newsletter", { body: values });
+      input.current.value = "";
+      setState("done");
+    } catch (error) {
+      setProblem(error.fields?.email ?? error.message);
+      setState("ready");
+    }
   }
 
   return (
@@ -39,14 +51,15 @@ export function NewsletterForm() {
           className={cn(lineControl, "pr-32 md:text-base")}
           onChange={() => {
             setProblem(null);
-            setChecked(false);
+            setState("ready");
           }}
         />
         <button
           type="submit"
+          aria-disabled={state === "sending" || undefined}
           className="group/send absolute inset-y-0 right-0 inline-flex items-center gap-2 lowercase underline-offset-4 hover:underline"
         >
-          Subscribe
+          {state === "sending" ? "One moment…" : "Subscribe"}
           <ArrowRightIcon
             aria-hidden="true"
             strokeWidth={1.25}
@@ -59,11 +72,9 @@ export function NewsletterForm() {
         role="status"
         className={cn("mt-3 min-h-10 text-sm", problem ? "text-destructive" : "text-muted-foreground")}
       >
-        {problem ??
-          (checked
-            ? "That address looks right. Sign-up isn’t open yet, so you haven’t been subscribed."
-            : null)}
+        {problem ?? (state === "done" ? "Thank you. You’re on the list." : null)}
       </p>
+      <Trap />
     </form>
   );
 }

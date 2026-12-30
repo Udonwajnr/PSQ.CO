@@ -3,18 +3,27 @@ export const storefrontNav = [
   { label: "Shop", href: "/shop" },
   { label: "Limited collection", href: "/collections/after-dark" },
   { label: "About", href: "/about" },
-  { label: "Contact", href: "/contact" },
+  { label: "Blog", href: "/blog" },
 ];
 
 /** The footer puts a "Shop" group before these, made from the live categories. */
 export const footerNav = [
   {
+    title: "Help",
+    links: [
+      { label: "Delivery and returns", href: "/delivery-and-returns" },
+      { label: "Size guide", href: "/size-guide" },
+      { label: "Questions", href: "/faq" },
+      { label: "Find your order", href: "/order/find" },
+      { label: "Contact", href: "/contact" },
+    ],
+  },
+  {
     title: "About",
     links: [
       { label: "The brand", href: "/about" },
-      { label: "Contact", href: "/contact" },
+      { label: "Blog", href: "/blog" },
       { label: "Account", href: "/account" },
-      { label: "Find your order", href: "/order/find" },
     ],
   },
 ];

@@ -973,3 +973,31 @@ model PaymentWebhook {
   @@index([status, receivedAt])
   @@map("payment_webhooks")
 }
+
+// ---------------------------------------------------------------- inbox
+
+/// Something a visitor wrote on the contact page. Not tied to an account: anyone can type any address.
+model ContactMessage {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  name       String
+  email      String
+  message    String
+  /// Set when someone marks it as answered. The answer itself is written in an ordinary email.
+  answeredAt DateTime? @db.Timestamptz(3)
+  answeredBy String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([answeredAt, createdAt(sort: Desc)])
+  @@map("contact_messages")
+}
+
+/// The newsletter list. Only a list: nothing in the store sends to it.
+model Subscriber {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// Lowercase.
+  email     String   @unique
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("subscribers")
+}

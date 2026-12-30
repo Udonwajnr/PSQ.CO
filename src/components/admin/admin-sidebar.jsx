@@ -75,13 +75,6 @@ function NavButton({ item, active, onNavigate }) {
     </>
   );
 
-  if (!item.ready) {
-    return (
-      <SidebarMenuButton disabled title={`${item.label} is not built yet`}>
-        {content}
-      </SidebarMenuButton>
-    );
-  }
   return (
     <SidebarMenuButton
       isActive={active}

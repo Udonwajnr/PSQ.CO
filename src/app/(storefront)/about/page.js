@@ -5,7 +5,11 @@ import { MotionScope } from "@/components/storefront/motion/motion-scope";
 import { Photo } from "@/components/storefront/motion/photo";
 import { TextLink } from "@/components/storefront/text-link";
 
-export const metadata = { title: "About", description: "How the pieces are made, and why they are uneven." };
+export const metadata = {
+  title: "About",
+  description: "How the pieces are made, and why they are uneven.",
+  alternates: { canonical: "/about" },
+};
 
 /** PLACEHOLDER COPY throughout: every claim here needs the client's confirmation. */
 export default function AboutPage() {

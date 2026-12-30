@@ -22,7 +22,8 @@
     "db:cleanup": "node --conditions=react-server --env-file-if-exists=.env.local --import ./scripts/lib/app-modules.mjs scripts/db-cleanup.mjs",
     "jobs:run": "node --conditions=react-server --env-file-if-exists=.env.local --import ./scripts/lib/app-modules.mjs scripts/run-due-work.mjs",
     "jobs:watch": "npm run jobs:run -- --watch",
-    "owner:create": "node --conditions=react-server --env-file-if-exists=.env.local --import ./scripts/lib/app-modules.mjs scripts/owner-create.mjs"
+    "owner:create": "node --conditions=react-server --env-file-if-exists=.env.local --import ./scripts/lib/app-modules.mjs scripts/owner-create.mjs",
+    "launch:check": "node --conditions=react-server --env-file-if-exists=.env.local --import ./scripts/lib/app-modules.mjs scripts/launch-check.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

@@ -6,7 +6,11 @@ import { storefrontNav } from "@/config/navigation";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { SearchPanel } from "@/components/storefront/layout/search-panel";
 
-const secondary = [...storefrontNav.slice(1), { label: "Account", href: "/account" }];
+const secondary = [
+  ...storefrontNav.slice(1),
+  { label: "Contact", href: "/contact" },
+  { label: "Account", href: "/account" },
+];
 
 export function MobileNav({ categories }) {
   const [open, setOpen] = useState(false);

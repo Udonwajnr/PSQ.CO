@@ -13,7 +13,7 @@ const OUTBOX = ".dev-mail";
 const isLocal = (url) => ["localhost", "127.0.0.1", "[::1]"].includes(new URL(url).hostname);
 
 let transport;
-async function sendBySmtp({ to, subject, text, html, messageId }) {
+async function sendBySmtp({ to, subject, text, html, messageId, replyTo }) {
   const { SMTP_URL, EMAIL_FROM } = getServerEnv();
   transport ??= createTransport({
     url: SMTP_URL,
@@ -22,7 +22,7 @@ async function sendBySmtp({ to, subject, text, html, messageId }) {
     connectionTimeout: 10_000,
     socketTimeout: 20_000,
   });
-  await transport.sendMail({ from: EMAIL_FROM, to, subject, text, html, messageId });
+  await transport.sendMail({ from: EMAIL_FROM, to, subject, text, html, messageId, replyTo });
 }
 
 /** DEVELOPMENT ONLY. Nothing is sent: the message is written to a file on this machine. */

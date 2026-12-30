@@ -13,7 +13,7 @@ const resolve = {
 export default defineConfig({
   test: {
     projects: [
-      { resolve, test: { name: "unit", include: ["tests/unit/**/*.test.js"] } },
+      { resolve, test: { name: "unit", include: ["tests/unit/**/*.test.{js,jsx}"] } },
       {
         resolve,
         // Needs `npm run db:up`. Each worker has its own test database.

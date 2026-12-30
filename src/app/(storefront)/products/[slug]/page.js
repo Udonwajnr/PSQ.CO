@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
+import { siteConfig } from "@/config/site";
 import { Breadcrumbs } from "@/components/storefront/breadcrumbs";
+import { JsonLd } from "@/components/storefront/json-ld";
 import { MotionScope } from "@/components/storefront/motion/motion-scope";
 import { ProductDetails } from "@/components/storefront/products/product-details";
 import { ProductGallery } from "@/components/storefront/products/product-gallery";
@@ -29,12 +31,29 @@ export async function generateMetadata({ params }) {
     description,
     alternates: { canonical: `/products/${product.slug}` },
     openGraph: {
+      siteName: siteConfig.name,
       title,
       description,
       images: product.images.slice(0, 1).map(({ url, alt }) => ({ url, alt })),
     },
   };
 }
+
+/** For search engines. The price is the one on the page, in naira, and never decides what anyone pays. */
+const describe = (product) => ({
+  "@type": "Product",
+  name: product.name,
+  description: product.shortDescription,
+  image: product.images.map(({ url }) => new URL(url, siteConfig.url).href),
+  ...(product.brand ? { brand: { "@type": "Brand", name: product.brand } } : {}),
+  offers: {
+    "@type": "Offer",
+    url: new URL(`/products/${product.slug}`, siteConfig.url).href,
+    price: (product.price / 100).toFixed(2),
+    priceCurrency: product.currency,
+    availability: `https://schema.org/${product.available > 0 ? "InStock" : "OutOfStock"}`,
+  },
+});
 
 export default async function ProductPage({ params }) {
   const { slug } = await params;
@@ -46,6 +65,7 @@ export default async function ProductPage({ params }) {
 
   return (
     <MotionScope>
+      <JsonLd data={describe(product)} />
       <div className="page-gutter">
         <div className="mx-auto max-w-page">
           <Breadcrumbs

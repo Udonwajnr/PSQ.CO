@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cn } from "cn";
 import { siteConfig } from "@/config/site";
 import { footerNav, legalNav } from "@/config/navigation";
 
@@ -13,11 +14,17 @@ export function SiteFooter({ categories }) {
     ],
   };
 
+  // Accounts without an address in config/site.js are left out.
+  const social = siteConfig.social.filter(({ href }) => href);
+
   return (
     <footer className="page-gutter pt-16 pb-8 md:pt-24">
       <div className="mx-auto grid max-w-page grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-12 md:gap-x-6">
         <p
-          className="col-span-2 font-mono text-4xl font-extrabold tracking-tighter uppercase md:col-span-6 lg:text-5xl"
+          className={cn(
+            "col-span-2 font-mono text-4xl font-extrabold tracking-tighter uppercase lg:text-5xl",
+            social.length > 0 ? "md:col-span-4" : "md:col-span-6",
+          )}
           translate="no"
         >
           {siteConfig.name}
@@ -38,25 +45,20 @@ export function SiteFooter({ categories }) {
             </div>
           ))}
         </nav>
-        <div className="md:col-span-2">
-          <h2 className="text-muted-foreground lowercase">Follow</h2>
-          <ul className="mt-2">
-            {siteConfig.social.map((account) => (
-              <li key={account.label}>
-                {/* Plain text until the client's address is set in config/site.js. */}
-                {account.href ? (
-                  <a href={account.href} className={linkStyle}>
-                    {account.label}
+        {social.length > 0 ? (
+          <div className="md:col-span-2">
+            <h2 className="text-muted-foreground lowercase">Follow</h2>
+            <ul className="mt-2">
+              {social.map(({ label, href }) => (
+                <li key={label}>
+                  <a href={href} className={linkStyle}>
+                    {label}
                   </a>
-                ) : (
-                  <span className="inline-flex min-h-11 items-center lowercase md:min-h-7">
-                    {account.label}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div className="col-span-2 flex flex-wrap items-center justify-between gap-x-8 text-sm md:col-span-12 md:mt-16">
           <ul className="flex gap-x-8">
             {legalNav.map((link) => (

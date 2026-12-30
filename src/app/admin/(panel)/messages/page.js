@@ -11,7 +11,7 @@ import { NothingHere } from "@/components/admin/section";
 import { LinkTabs } from "@/components/admin/tabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
-export const metadata = { title: "Messages" };
+export const metadata = { title: "Sent emails" };
 
 export default async function MessagesPage({ searchParams }) {
   const { actor } = await requireStaffPage("/admin/messages", "orders.read");
@@ -20,7 +20,7 @@ export default async function MessagesPage({ searchParams }) {
   return (
     <>
       <PageHeader
-        title="Messages"
+        title="Sent emails"
         description="Emails to customers about their orders, and whether they went out."
       />
       {canSendEmail() ? null : (

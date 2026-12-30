@@ -1,87 +1,69 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { cn } from "cn";
-import { emailProblem } from "@/lib/validate-email";
-import { Button } from "@/components/ui/button";
+import { useForm } from "@/hooks/use-form";
+import { sendJson } from "@/lib/api";
+import { emailProblem, required } from "@/lib/form-checks";
+import { FormFailure, TextField } from "@/components/shared/form-field";
+import { SubmitButton } from "@/components/shared/submit-button";
+import { Trap } from "@/components/storefront/trap";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { lineControl } from "@/components/storefront/line-control";
 
 const checks = {
-  name: (value) => (value.trim() ? null : "Enter your name."),
+  name: required("Enter your name."),
   email: emailProblem,
-  message: (value) => (value.trim() ? null : "Write a message."),
+  message: required("Write a message."),
 };
 
-/** Validation only. Messages are not delivered anywhere in this phase, and the form says so. */
+/** The message goes to the inbox in the admin. */
 export function ContactForm() {
-  const form = useRef(null);
-  const [problems, setProblems] = useState({});
-  const [checked, setChecked] = useState(false);
-
-  function onSubmit(event) {
-    event.preventDefault();
-    const data = new FormData(form.current);
-    const found = Object.fromEntries(
-      Object.entries(checks)
-        .map(([name, check]) => [name, check(String(data.get(name)))])
-        .filter(([, problem]) => problem),
-    );
-    setProblems(found);
-    const [first] = Object.keys(found);
-    setChecked(!first);
-    if (first) form.current.elements[first].focus();
-  }
-
-  const control = (name) => ({
-    id: `contact-${name}`,
-    name,
-    "aria-invalid": problems[name] ? true : undefined,
-    "aria-describedby": problems[name] ? `contact-${name}-problem` : undefined,
-    onChange: () => {
-      setProblems((current) => ({ ...current, [name]: undefined }));
-      setChecked(false);
+  const [sent, setSent] = useState(false);
+  const { formProps, field, failure, pending } = useForm({
+    id: "contact",
+    checks,
+    submit: async (values) => {
+      await sendJson("/api/contact", { body: values });
+      setSent(true);
     },
   });
 
+  if (sent) {
+    return (
+      <div role="status" className="border-t border-foreground pt-6">
+        <h2 className="type-heading text-2xl">We have your message</h2>
+        <p className="mt-3 max-w-prose">We’ll answer by email, at the address you gave.</p>
+      </div>
+    );
+  }
+  const { problem, id, ...message } = field("message");
   return (
-    <form ref={form} noValidate onSubmit={onSubmit}>
+    <form {...formProps}>
       <FieldGroup>
-        <ContactField name="name" label="Name" problem={problems.name}>
-          <Input {...control("name")} autoComplete="name" className={cn(lineControl, "md:text-base")} />
-        </ContactField>
-        <ContactField name="email" label="Email address" problem={problems.email}>
-          <Input
-            {...control("email")}
-            type="email"
-            autoComplete="email"
-            className={cn(lineControl, "md:text-base")}
+        <TextField {...field("name")} label="Name" autoComplete="name" maxLength={100} />
+        <TextField {...field("email")} label="Email address" type="email" autoComplete="email" />
+        <Field data-invalid={problem ? true : undefined}>
+          <FieldLabel htmlFor={id}>Message</FieldLabel>
+          <Textarea
+            id={id}
+            {...message}
+            maxLength={4000}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? `${id}-problem` : undefined}
+            className={cn(lineControl, "h-auto min-h-32 md:text-base")}
           />
-        </ContactField>
-        <ContactField name="message" label="Message" problem={problems.message}>
-          <Textarea {...control("message")} className={cn(lineControl, "h-auto min-h-32 md:text-base")} />
-        </ContactField>
+          {problem ? <FieldError id={`${id}-problem`}>{problem}</FieldError> : null}
+        </Field>
       </FieldGroup>
-      <Button type="submit" size="xl" className="mt-8 w-full sm:w-auto">
+      <Trap />
+      <div className="mt-6">
+        <FormFailure failure={failure} />
+      </div>
+      <SubmitButton pending={pending} busy="Sending…" size="xl" className="mt-2 w-full sm:w-auto">
         Send message
-      </Button>
-      <p role="status" className="mt-4 min-h-12 max-w-prose text-sm text-muted-foreground">
-        {checked
-          ? "Everything is filled in, but this form isn’t connected yet, so your message was not sent."
-          : null}
-      </p>
+      </SubmitButton>
     </form>
-  );
-}
-
-function ContactField({ name, label, problem, children }) {
-  return (
-    <Field data-invalid={problem ? true : undefined}>
-      <FieldLabel htmlFor={`contact-${name}`}>{label}</FieldLabel>
-      {children}
-      {problem ? <FieldError id={`contact-${name}-problem`}>{problem}</FieldError> : null}
-    </Field>
   );
 }

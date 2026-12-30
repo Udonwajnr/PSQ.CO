@@ -27,6 +27,9 @@ const RULES = {
   checkPayment: { window: 15 * MINUTE, address: 120, everywhere: 40 },
   // What a customer can ask staff to do with an order.
   orderRequest: { window: 60 * MINUTE, address: 60, everywhere: 10 },
+  // Anyone can write these, so they are what a spammer would try. The first can send the store an email.
+  contact: { window: 60 * MINUTE, address: 10, everywhere: 5 },
+  newsletter: { window: 60 * MINUTE, address: 20 },
   upload: { window: 60 * MINUTE, everywhere: 30 },
   // Tokens are too long to guess. This limits the password checks behind them.
   useToken: { window: 15 * MINUTE, address: 30, everywhere: 10 },

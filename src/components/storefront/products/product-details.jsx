@@ -46,7 +46,7 @@ export function ProductDetails({ product }) {
         <div className="py-4 max-sm:border-t max-sm:border-foreground sm:pl-4">
           <h2 className="type-heading text-base">Materials</h2>
           <p className="mt-3 text-justify type-note text-muted-foreground">
-            {product.materials || "To be confirmed"}
+            {product.materials || "Ask us about this piece."}
           </p>
         </div>
       </div>

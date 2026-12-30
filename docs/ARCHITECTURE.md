@@ -34,6 +34,7 @@ src/
     storefront/       Storefront only: layout/ home/ products/ motion/
     admin/            Admin only
   config/             Environment contract, site settings, navigation
+  content/blog/       Blog posts, one file each, listed in index.js
   hooks/              Client hooks
   lib/                Small helpers safe in browser and server
   server/             Never reaches the browser
@@ -158,6 +159,13 @@ A change saves its message in the same transaction and sending comes later. See 
 
 `npm run jobs:run` from cron does the background work. It needs no Redis and works on any host. See [Deployment](DEPLOYMENT.md#scheduled-job).
 
+## Public pages and forms
+
+- **Blog posts are code**: add a file in `src/content/blog` that exports `post` and `Body`, and list it in `index.js`. The page, sitemap and search data follow. `tests/unit/content.test.jsx` checks headings, photos and links.
+- **The `inbox` module** keeps contact messages and the newsletter list. Both forms have an attempt limit and a hidden field that only programs fill in. The newsletter answers the same whether or not an address was there. Nothing sends a newsletter yet: staff download the list.
+- **Legal pages** say “Draft” and stay out of search engines until `legalApproved` is true in `src/config/site.js`.
+- **Search engines** get `robots.js`, `sitemap.js`, canonical addresses and JSON-LD through `json-ld.jsx`, all built from `siteConfig.url`.
+
 ## Rules for the critical workflows
 
 - **Payment truth comes from Paystack's verify answer**, never the redirect or the webhook's text. Amount, currency, reference, email and mode must match.
@@ -172,7 +180,7 @@ A change saves its message in the same transaction and sending comes later. See 
 
 | Decision                                  | Needed by                           |
 | ----------------------------------------- | ----------------------------------- |
-| Hosting                                   | Phase 10                            |
+| Hosting, see DEPLOYMENT.md                | Launch                              |
 | Email provider                            | Before anyone can register or order |
 | Delivery areas, prices and times          | Launch                              |
 | Time to pay, stock hold and return window | Launch                              |

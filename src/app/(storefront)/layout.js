@@ -12,6 +12,8 @@ export const metadata = {
   metadataBase: new URL(siteConfig.url),
   title: { default: siteConfig.name, template: `%s | ${siteConfig.name}` },
   description: siteConfig.description,
+  openGraph: { type: "website", siteName: siteConfig.name, locale: siteConfig.locale.replace("-", "_") },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport = { themeColor: "#ffffff" };

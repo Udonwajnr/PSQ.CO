@@ -3,14 +3,18 @@ import { ContactForm } from "@/components/storefront/contact-form";
 import { Photo } from "@/components/storefront/motion/photo";
 import { siteConfig } from "@/config/site";
 
-export const metadata = { title: "Contact", description: "Questions about a piece, a size or a repair." };
+export const metadata = {
+  title: "Contact",
+  description: "Questions about a piece, a size or a repair.",
+  alternates: { canonical: "/contact" },
+};
 
 const { email, phone, studio } = siteConfig.contact;
 const details = [
   { label: "Email", value: email, href: email && `mailto:${email}` },
   { label: "Phone", value: phone, href: phone && `tel:${phone.replaceAll(" ", "")}` },
   { label: "Studio", value: studio },
-];
+].filter(({ value }) => value);
 
 export default function ContactPage() {
   return (
@@ -41,7 +45,7 @@ export default function ContactPage() {
                           {value}
                         </a>
                       ) : (
-                        (value ?? "To be confirmed")
+                        value
                       )}
                     </dd>
                   </div>

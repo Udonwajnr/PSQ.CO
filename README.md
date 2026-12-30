@@ -2,7 +2,7 @@
 
 Fashion and jewellery e-commerce platform by U3DEVLABS: a customer storefront, an admin dashboard and the backend behind them, in one Next.js application.
 
-**Status: Phase 9, shipping and notifications.** Customers can buy, pay through Paystack and follow their parcel. Staff run orders, stock, parcels, returns and sales reports from the admin. Before launch it still needs: Paystack keys and a payment in test mode, an email provider, real delivery prices and real products (all samples now), and Phase 10. Newsletter and contact forms validate but send nothing.
+**Status: built, not open yet.** Customers can browse, read the blog, buy, pay through Paystack, follow their parcel and write to the store. Staff run orders, stock, parcels, returns, messages and sales reports from the admin. `npm run launch:check` lists what is still missing: live payment keys, an email provider, real delivery prices, approved legal texts and real products (all samples now). See [Deployment](docs/DEPLOYMENT.md).
 
 ## Run it locally
 
@@ -38,6 +38,7 @@ npm run dev        # http://localhost:3000
 | `npm run db:migrate`       | Create a migration after changing `prisma/schema.prisma`                 |
 | `npm run jobs:run`         | Finish payments, holds and emails. Schedule it every 5 minutes           |
 | `npm run jobs:watch`       | The same every minute, for development                                   |
+| `npm run launch:check`     | List what still stands between the store and its first real customer     |
 | `npm run db:cleanup`       | Delete expired sessions, links and counters                              |
 | `npm run owner:create`     | Create the store's one owner. Asks for the details                       |
 | `npm start`                | Serve the production build                                               |
@@ -59,6 +60,6 @@ npm run dev        # http://localhost:3000
 - [Inventory](docs/INVENTORY.md): stock figures, history and reservations
 - [Shipping and notifications](docs/SHIPPING.md): parcels, delivery prices, couriers and emails
 - [Analytics](docs/ANALYTICS.md): what each figure means
-- [Deployment](docs/DEPLOYMENT.md): releases and the scheduled job
+- [Deployment](docs/DEPLOYMENT.md): choosing a host, releases, the scheduled job, backups and opening
 - [Design system](docs/DESIGN_SYSTEM.md): tokens, type, layout and motion
 - [Image assets](docs/ASSETS.md): photography still to be supplied

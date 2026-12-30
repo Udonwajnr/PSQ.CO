@@ -24,7 +24,18 @@ const table = (rows) =>
  * Messages about accounts never repeat a name typed at registration: anyone can type anyone's address,
  * and the name field would let them put their own words in a message sent by the store.
  */
-export function compose({ kind, to, subject, title, paragraphs, rows = [], action, link: extra, messageId }) {
+export function compose({
+  kind,
+  to,
+  subject,
+  title,
+  paragraphs,
+  rows = [],
+  action,
+  link: extra,
+  messageId,
+  replyTo,
+}) {
   const text = [
     ...(title ? [title] : []),
     ...paragraphs,
@@ -51,7 +62,7 @@ export function compose({ kind, to, subject, title, paragraphs, rows = [], actio
     extra ? block("", anchor(extra, "color:#090909")) : "",
     action ? block("color:#747474;font-size:13px;word-break:break-all", escape(action.url)) : "",
   ].join("")}</div></body></html>`;
-  return { kind, to, subject, text: text.join("\n\n"), html, messageId };
+  return { kind, to, subject, text: text.join("\n\n"), html, messageId, replyTo };
 }
 
 const IGNORE = "If this wasn’t you, you can ignore this email.";
@@ -154,4 +165,19 @@ export const staffInvitationMessage = (to, token) =>
       "If you weren’t expecting this, you can ignore this email.",
     ],
     action: { label: "Accept the invitation", url: link("/staff-invitation", token) },
+  });
+
+/** To the store itself. Answering it writes to the visitor, whose words are shown as plain text. */
+export const contactMessage = (to, { name, email, message }) =>
+  compose({
+    kind: "contact",
+    to,
+    replyTo: email,
+    subject: "New message from the website",
+    paragraphs: message.split(/\r?\n/).filter((line) => line.trim()),
+    rows: [
+      ["From", name],
+      ["Email", email],
+    ],
+    action: { label: "Open the inbox", url: new URL("/admin/inbox", siteConfig.url).href },
   });

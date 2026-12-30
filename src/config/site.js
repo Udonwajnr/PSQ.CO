@@ -11,8 +11,10 @@ export const siteConfig = {
   locale: "en-NG",
   currency: "NGN",
   copyrightYear: 2026,
+  /** Set to true once the client has approved /privacy and /terms. Until then both say "Draft". */
+  legalApproved: false,
   // PLACEHOLDERS: null until the client confirms them. The footer and contact
-  // page show a real link as soon as a value is set here.
+  // page show each one as soon as it is set here. Contact messages are emailed to `email`.
   contact: { email: null, phone: null, studio: null },
   social: [
     { label: "Instagram", href: null },
