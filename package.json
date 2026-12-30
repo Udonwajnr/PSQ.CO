@@ -1,0 +1,69 @@
+{
+  "name": "u3-commerce",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "postinstall": "prisma generate",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "check": "npm run lint && npm run format:check && npm test",
+    "images": "node scripts/optimize-images.mjs",
+    "db:seed": "node --conditions=react-server --env-file=.env.local --import ./scripts/lib/app-modules.mjs scripts/db-seed.mjs",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:cleanup": "node --conditions=react-server --env-file-if-exists=.env.local --import ./scripts/lib/app-modules.mjs scripts/db-cleanup.mjs",
+    "jobs:run": "node --conditions=react-server --env-file-if-exists=.env.local --import ./scripts/lib/app-modules.mjs scripts/run-due-work.mjs",
+    "jobs:watch": "npm run jobs:run -- --watch",
+    "owner:create": "node --conditions=react-server --env-file-if-exists=.env.local --import ./scripts/lib/app-modules.mjs scripts/owner-create.mjs"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@gsap/react": "^2.1.2",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "better-auth": "^1.7.32",
+    "class-variance-authority": "^0.7.1",
+    "cn": "^0.5.2",
+    "gsap": "^3.15.1",
+    "lucide-react": "^1.97.0",
+    "motion": "^15.0.3",
+    "next": "16.5.3",
+    "nodemailer": "^11.4.1",
+    "pg": "^8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "shadcn": "^4.24.1",
+    "sharp": "^0.35.6",
+    "tw-animate-css": "^1.5.0",
+    "uqr": "^0.1.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "prisma": "^7.10.1",
+    "tailwindcss": "4.3.3",
+    "vitest": "^5.1.2"
+  },
+  "description": "Fashion and jewellery e-commerce platform by U3DEVLABS",
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "mysql2": "^3.24.7"
+  }
+}

@@ -1,0 +1,975 @@
+// The whole database. After changing it:
+//   npm run db:migrate -- --name what-changed     writes and applies a migration
+// Money is always a whole number of minor units (kobo for NGN), in BigInt columns.
+// Rules Prisma cannot express, such as "stock is never negative", are CHECK constraints at the end
+// of the migration files.
+
+generator client {
+  // This generator writes JavaScript. The newer "prisma-client" one writes TypeScript only.
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- people
+
+enum Role {
+  CUSTOMER
+  STAFF
+  MANAGER
+  ADMIN
+  OWNER
+}
+
+enum UserStatus {
+  active
+  suspended
+}
+
+/// Better Auth writes User, Session, Account and OneTimeToken itself. auth.engine.js maps the names.
+model User {
+  id                String     @id @default(uuid(7)) @db.Uuid
+  firstName         String
+  lastName          String
+  /// Better Auth requires a single name. Always "first last".
+  name              String
+  /// Trimmed and lowercase. The unique index is what stops two registrations at the same moment.
+  email             String     @unique
+  emailVerified     Boolean    @default(false)
+  phone             String?
+  image             String?
+  role              Role       @default(CUSTOMER)
+  /// What this member of staff was granted. Read it through effectivePermissions().
+  permissions       String[]   @default([])
+  status            UserStatus @default(active)
+  lastLoginAt       DateTime?  @db.Timestamptz(3)
+  passwordChangedAt DateTime?  @db.Timestamptz(3)
+  twoFactorEnabled  Boolean    @default(false)
+  createdAt         DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime   @updatedAt @db.Timestamptz(3)
+
+  sessions    Session[]
+  accounts    Account[]
+  addresses   Address[]
+  invitations StaffInvitation[]
+  twoFactor   TwoFactor?
+  photo       ProfilePhoto?
+  cart        Cart?
+  orders      Order[]
+
+  // One owner at most, whatever the code does.
+  @@unique([role], map: "one_owner", where: raw("role = 'OWNER'"))
+  @@index([role, createdAt])
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  token     String   @unique
+  userAgent String?
+  ipAddress String?
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// How someone signs in. Kept apart from the user, so reading a user can never return a hash.
+model Account {
+  id                    String    @id @default(uuid(7)) @db.Uuid
+  userId                String    @db.Uuid
+  /// "credential" is email and password. A social provider would add a second record.
+  providerId            String
+  accountId             String
+  password              String?
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model OneTimeToken {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  /// SHA-256 of the purpose and token. The token itself exists only in the email.
+  identifier String
+  /// What it is for and whom it belongs to.
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+  @@index([value])
+  @@index([expiresAt])
+  @@map("one_time_tokens")
+}
+
+/// Two-step sign-in, for staff. Better Auth writes it. The secret and the backup codes are encrypted
+/// with AUTH_SECRET.
+model TwoFactor {
+  id                      String    @id @default(uuid(7)) @db.Uuid
+  userId                  String    @unique @db.Uuid
+  secret                  String
+  backupCodes             String
+  /// False until the first code from the app was accepted.
+  verified                Boolean   @default(false)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz(3)
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("two_factors")
+}
+
+/// A small WebP. Kept apart from the user, so loading a user never loads the picture.
+model ProfilePhoto {
+  userId    String   @id @db.Uuid
+  data      Bytes
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profile_photos")
+}
+
+/// Who changed what about the team. Only ever added to. Names are copied, so an entry still reads
+/// well after a person leaves.
+model AuditEntry {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  action     String
+  actorId    String?  @db.Uuid
+  actorName  String
+  targetId   String?  @db.Uuid
+  targetName String?
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@map("audit_log")
+}
+
+model StaffInvitation {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  email       String   @unique
+  role        Role
+  permissions String[] @default([])
+  invitedById String   @db.Uuid
+  expiresAt   DateTime @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+  invitedBy   User     @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([invitedById])
+  @@index([expiresAt])
+  @@map("staff_invitations")
+}
+
+model Address {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  userId        String   @db.Uuid
+  label         String   @default("")
+  recipientName String
+  phone         String
+  street        String
+  /// Flat, floor, landmark.
+  streetExtra   String   @default("")
+  city          String
+  state         String
+  postalCode    String   @default("")
+  /// ISO 3166 two-letter code.
+  country       String   @db.Char(2)
+  isDefault     Boolean  @default(false)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // At most one default per person, even when two requests arrive together.
+  @@unique([userId], map: "one_default_address", where: raw("\"isDefault\""))
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("addresses")
+}
+
+/// Attempt counters. The key is a keyed hash, so no email or IP address can be read here.
+model RateLimit {
+  key       String   @id
+  count     Int
+  expiresAt DateTime @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("rate_limits")
+}
+
+// ---------------------------------------------------------------- catalogue
+
+enum ProductStatus {
+  draft
+  published
+  archived
+}
+
+model Category {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  name           String
+  slug           String     @unique
+  description    String     @default("")
+  /// { url, alt, publicId }
+  image          Json?
+  parentId       String?    @db.Uuid
+  active         Boolean    @default(true)
+  displayOrder   Int        @default(0)
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @db.Timestamptz(3)
+  parent         Category?  @relation("tree", fields: [parentId], references: [id], onDelete: Restrict)
+  children       Category[] @relation("tree")
+  products       Product[]
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+model Product {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  /// Raised by every change, so an editor working from an old copy is refused.
+  version          Int           @default(0)
+  name             String
+  slug             String        @unique
+  shortDescription String        @default("")
+  description      String        @default("")
+  sku              String?
+  brand            String
+  categoryId       String        @db.Uuid
+  /// An editorial group from config/collections.js.
+  collectionSlug   String?
+  tags             String[]      @default([])
+  stone            String        @default("none")
+  materials        String        @default("")
+  status           ProductStatus @default(draft)
+  featured         Boolean       @default(false)
+
+  price     BigInt
+  salePrice BigInt?
+  currency  String  @db.Char(3)
+  /// Internal reporting only. Never part of a public answer.
+  costPrice BigInt?
+
+  weightGrams    Float?
+  /// { length, width, height }, each optional.
+  dimensionsMm   Json?
+  seoTitle       String?
+  seoDescription String?
+
+  // Written only by deriveFields(), so filters, sorting and search can use an index. Whether it is in
+  // stock is not here: that is asked of the inventory, the one place that knows.
+  lowestPrice BigInt
+  onSale      Boolean
+  nameKey     String
+  /// " word word word": each word after a space, so " rin" finds words that begin with "rin".
+  searchText  String
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  category   Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images     ProductImage[]
+  variants   ProductVariant[]
+  skus       ProductSku[]
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  // Equality, then sort. The ID ends each sort, so pages never repeat or skip a product.
+  @@index([status, featured(sort: Desc), createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, lowestPrice, id])
+  @@index([status, nameKey, id])
+  // Category pages. Category comes first so the same index answers "is this category in use?".
+  @@index([categoryId, status, featured(sort: Desc), createdAt(sort: Desc), id(sort: Desc)])
+  @@index([categoryId, status, lowestPrice, id])
+  @@index([collectionSlug, status, featured(sort: Desc), createdAt(sort: Desc), id(sort: Desc)])
+  @@index([tags], type: Gin)
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("products")
+}
+
+model ProductImage {
+  productId String  @db.Uuid
+  position  Int
+  url       String
+  alt       String  @default("")
+  /// The storage provider's identifier, needed to replace or delete the file.
+  publicId  String?
+  isMain    Boolean @default(false)
+  /// Shot on a pale background, so captions printed on it must be dark.
+  pale      Boolean @default(false)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([productId, position])
+  @@map("product_images")
+}
+
+model ProductVariant {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  productId  String         @db.Uuid
+  position   Int
+  sku        String
+  /// Ordered pairs: [{ name: "Size", value: "52" }]. Empty for a product sold in one form only.
+  attributes Json           @default("[]")
+  /// Overrides. Null means "use the product's".
+  price      BigInt?
+  salePrice  BigInt?
+  active     Boolean        @default(true)
+  product    Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventory  InventoryItem?
+  cartItems  CartItem[]
+  orderItems OrderItem[]
+
+  @@index([productId, position])
+  @@map("product_variants")
+}
+
+/// Every SKU in use, the product's own and its variants', so no two products can share one.
+model ProductSku {
+  sku       String  @id
+  productId String  @db.Uuid
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_skus")
+}
+
+// ---------------------------------------------------------------- inventory
+
+/// Stock of one thing that can be sold. Every variant has exactly one.
+///   onHand     pieces the store physically has
+///   reserved   pieces of those set aside for orders
+///   available  onHand - reserved: never stored, always calculated
+model InventoryItem {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  /// Null once the variant is gone. The item stays, because its history does.
+  variantId        String?  @unique @db.Uuid
+  sku              String
+  onHand           Int      @default(0)
+  reserved         Int      @default(0)
+  /// At or below this many available, the item counts as low.
+  reorderThreshold Int      @default(3)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  variant      ProductVariant?     @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  movements    InventoryMovement[]
+  reservations StockReservation[]
+
+  // One record per SKU that is on sale.
+  @@unique([sku], map: "one_item_per_sku", where: raw("\"variantId\" IS NOT NULL"))
+  @@map("inventory_items")
+}
+
+enum MovementType {
+  INITIAL_STOCK
+  STOCK_RECEIVED
+  STOCK_ADJUSTMENT_INCREASE
+  STOCK_ADJUSTMENT_DECREASE
+  ORDER_RESERVED
+  ORDER_RESERVATION_RELEASED
+  ORDER_FULFILLED
+  RETURN_RESTOCKED
+  DAMAGED_STOCK
+  LOST_STOCK
+}
+
+/// Every change to a stock figure, for good: a trigger refuses to edit or delete a row. A mistake is
+/// put right with another movement.
+model InventoryMovement {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  itemId         String       @db.Uuid
+  type           MovementType
+  /// Always positive. The type says which way it went.
+  quantity       Int
+  onHandBefore   Int
+  onHandAfter    Int
+  reservedBefore Int
+  reservedAfter  Int
+  orderId        String?      @db.Uuid
+  reason         String       @default("")
+  /// Null when the system did it.
+  actorId        String?      @db.Uuid
+  actorName      String
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+
+  item  InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  order Order?        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([orderId])
+  @@map("inventory_movements")
+}
+
+enum ReservationStatus {
+  /// Set aside while the customer pays. Has an expiry.
+  HELD
+  /// The order is paid. Stays until it ships or is cancelled.
+  CONFIRMED
+  RELEASED
+  FULFILLED
+}
+
+/// Stock set aside for one line of an order. One row per line, so nothing can be set aside, released
+/// or shipped twice.
+model StockReservation {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  orderId     String            @db.Uuid
+  orderItemId String            @unique @db.Uuid
+  itemId      String            @db.Uuid
+  quantity    Int
+  status      ReservationStatus
+  /// Only while HELD.
+  expiresAt   DateTime?         @db.Timestamptz(3)
+  createdAt   DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime          @updatedAt @db.Timestamptz(3)
+
+  order     Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderItem OrderItem     @relation(fields: [orderItemId], references: [id], onDelete: Restrict)
+  item      InventoryItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([itemId])
+  @@index([expiresAt], where: raw("status = 'HELD'"))
+  @@map("stock_reservations")
+}
+
+// ---------------------------------------------------------------- cart
+
+/// Belongs to an account or to a browser, never both.
+model Cart {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String?   @unique @db.Uuid
+  /// SHA-256 of the secret in the visitor's cookie.
+  tokenHash String?   @unique
+  /// Guests only. An account's cart does not expire.
+  expiresAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+
+  user  User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@index([expiresAt])
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  cartId    String   @db.Uuid
+  productId String?  @db.Uuid
+  /// Null once the variant is gone: the customer is told, then the line goes too.
+  variantId String?  @db.Uuid
+  quantity  Int
+  /// What the customer was last shown, only to notice a change. Never used as a price.
+  seenName  String
+  seenPrice BigInt
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  cart    Cart            @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product?        @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@unique([cartId, variantId])
+  @@index([variantId])
+  @@index([productId])
+  @@map("cart_items")
+}
+
+// ---------------------------------------------------------------- orders
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  CONFIRMED
+  PROCESSING
+  READY_FOR_SHIPMENT
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderPaymentStatus {
+  UNPAID
+  /// The customer started paying. Nothing is confirmed.
+  PENDING
+  PAID
+  /// Paystack says the money went back.
+  REVERSED
+}
+
+/// What happened to the stock of the order.
+enum StockStatus {
+  /// Nothing set aside yet.
+  NONE
+  /// Set aside while the customer pays.
+  HELD
+  /// Paid, and set aside until it ships.
+  RESERVED
+  /// Paid, but there was not enough. Needs a person.
+  SHORT
+  RELEASED
+  /// Left the store.
+  FULFILLED
+}
+
+enum RefundStatus {
+  NONE
+  /// Someone must send money back in the Paystack dashboard.
+  REQUIRED
+  /// Paystack confirmed it.
+  REFUNDED
+}
+
+model Order {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  /// What people say on the phone. Not a secret, and gives no access.
+  number        String             @unique
+  /// SHA-256 of the secret in the customer's private link.
+  accessHash    String             @unique
+  /// One per press of "Place order", so pressing twice makes one order.
+  checkoutKey   String             @unique @db.Uuid
+  cartId        String             @db.Uuid
+  /// Null for a guest, or once the account is deleted.
+  userId        String?            @db.Uuid
+  status        OrderStatus        @default(PENDING_PAYMENT)
+  paymentStatus OrderPaymentStatus @default(UNPAID)
+  stockStatus   StockStatus        @default(NONE)
+  refundStatus  RefundStatus       @default(NONE)
+
+  firstName  String
+  lastName   String
+  email      String
+  phone      String
+  /// Copied when ordering, so editing a saved address never changes an order.
+  address    Json
+  /// " first last email number", lowercase, for staff search.
+  searchText String
+
+  deliveryMethod   String
+  deliveryName     String
+  deliveryEstimate String @default("")
+
+  currency    String @db.Char(3)
+  subtotal    BigInt
+  shippingFee BigInt
+  total       BigInt
+
+  /// Prices are kept until then. Unpaid orders are cancelled after it.
+  payBefore         DateTime  @db.Timestamptz(3)
+  paidAt            DateTime? @db.Timestamptz(3)
+  refundedAt        DateTime? @db.Timestamptz(3)
+  deliveredAt       DateTime? @db.Timestamptz(3)
+  cancelledAt       DateTime? @db.Timestamptz(3)
+  cancelReason      String?
+  /// The customer asked to cancel a paid order. Staff decide.
+  cancelRequestedAt DateTime? @db.Timestamptz(3)
+  cancelRequest     String?
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  user          User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items         OrderItem[]
+  events        OrderEvent[]
+  notes         OrderNote[]
+  payments      Payment[]
+  exceptions    OrderException[]
+  reservations  StockReservation[]
+  movements     InventoryMovement[]
+  shipments     Shipment[]
+  notifications Notification[]
+  returns       ReturnRequest[]
+
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([paidAt])
+  @@index([refundedAt], where: raw("\"refundedAt\" IS NOT NULL"))
+  @@index([deliveredAt], where: raw("\"deliveredAt\" IS NOT NULL"))
+  @@index([email, paidAt])
+  @@index([payBefore], where: raw("status = 'PENDING_PAYMENT'"))
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+  @@map("orders")
+}
+
+/// What was bought, as it was then. Later edits to the product change nothing here.
+model OrderItem {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  orderId      String  @db.Uuid
+  position     Int
+  productId    String? @db.Uuid
+  variantId    String? @db.Uuid
+  name         String
+  variantName  String
+  sku          String
+  categoryName String
+  image        String?
+  quantity     Int
+  /// The regular price, before a sale price.
+  listPrice    BigInt
+  /// What was charged for one.
+  unitPrice    BigInt
+  lineTotal    BigInt
+
+  order       Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product     Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  variant     ProductVariant?   @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  reservation StockReservation?
+  returns     ReturnRequest[]
+
+  @@unique([orderId, position])
+  @@index([productId])
+  @@index([variantId])
+  @@map("order_items")
+}
+
+enum EventKind {
+  STATUS
+  PAYMENT
+  STOCK
+  REFUND
+  REQUEST
+  SHIPMENT
+}
+
+enum ActorKind {
+  CUSTOMER
+  STAFF
+  SYSTEM
+}
+
+/// The history of an order. Only ever added to.
+model OrderEvent {
+  id        String       @id @default(uuid(7)) @db.Uuid
+  orderId   String       @db.Uuid
+  kind      EventKind
+  /// For STATUS: the order status before and after.
+  from      OrderStatus?
+  to        OrderStatus?
+  /// For staff only.
+  note      String       @default("")
+  actorKind ActorKind
+  actorId   String?      @db.Uuid
+  actorName String
+  createdAt DateTime     @default(now()) @db.Timestamptz(3)
+  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt, id])
+  @@map("order_events")
+}
+
+/// Internal. Never part of an answer to a customer.
+model OrderNote {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  orderId    String   @db.Uuid
+  authorId   String   @db.Uuid
+  authorName String
+  body       String
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+  @@map("order_notes")
+}
+
+enum ExceptionType {
+  STOCK_SHORT
+  PAID_AFTER_CANCEL
+  PAID_TWICE
+  PAYMENT_MISMATCH
+  PAYMENT_REVERSED
+  DELIVERY_FAILED
+  PARCEL_RETURNED
+}
+
+/// Something about an order that a person must sort out.
+model OrderException {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  orderId        String        @db.Uuid
+  type           ExceptionType
+  detail         String        @default("")
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  resolvedAt     DateTime?     @db.Timestamptz(3)
+  resolvedByName String?
+  resolution     String?
+  order          Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  // Repeated events do not pile up copies of the same open problem.
+  @@unique([orderId, type, detail], map: "one_open_exception", where: raw("\"resolvedAt\" IS NULL"))
+  @@map("order_exceptions")
+}
+
+/// How the parcel travels. Typed in by staff: no courier is connected.
+enum ShipmentStatus {
+  /// Made by staff. The parcel is still in the store.
+  PENDING
+  READY_FOR_PICKUP
+  /// From here on the parcel has left, and the order counts as shipped.
+  PICKED_UP
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  DELIVERY_FAILED
+  RETURNED_TO_SENDER
+  CANCELLED
+}
+
+/// One parcel with everything in the order. A new one can follow when the first came back.
+model Shipment {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  orderId           String          @db.Uuid
+  status            ShipmentStatus  @default(PENDING)
+  /// Which integration follows it. "manual" means that staff do.
+  provider          String          @default("manual")
+  carrier           String
+  trackingNumber    String          @default("")
+  trackingUrl       String          @default("")
+  /// What the store paid the carrier. Not the fee the customer paid.
+  cost              BigInt?
+  estimatedDelivery DateTime?       @db.Date
+  dispatchedAt      DateTime?       @db.Timestamptz(3)
+  deliveredAt       DateTime?       @db.Timestamptz(3)
+  /// Only for providers that can be asked for news.
+  nextSyncAt        DateTime?       @db.Timestamptz(3)
+  syncFailures      Int             @default(0)
+  createdAt         DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime        @updatedAt @db.Timestamptz(3)
+  order             Order           @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  events            ShipmentEvent[]
+  notifications     Notification[]
+
+  @@unique([orderId], map: "one_open_parcel", where: raw("status <> 'CANCELLED' AND status <> 'RETURNED_TO_SENDER'"))
+  @@unique([provider, carrier, trackingNumber], map: "one_parcel_per_tracking_number", where: raw("\"trackingNumber\" <> ''"))
+  @@index([orderId])
+  @@index([status, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([nextSyncAt], where: raw("\"nextSyncAt\" IS NOT NULL"))
+  @@map("shipments")
+}
+
+enum UpdateSource {
+  STAFF
+  PROVIDER
+  SYSTEM
+}
+
+/// A parcel's history. A database trigger refuses to change or delete a row.
+model ShipmentEvent {
+  id             String          @id @default(uuid(7)) @db.Uuid
+  shipmentId     String          @db.Uuid
+  from           ShipmentStatus?
+  to             ShipmentStatus
+  /// False for news that came too late to change the status. Kept for the record.
+  applied        Boolean         @default(true)
+  source         UpdateSource
+  actorId        String?         @db.Uuid
+  actorName      String
+  /// For staff only.
+  note           String          @default("")
+  /// The provider's own word for the status.
+  externalStatus String?
+  /// The provider's ID for this news. The same news twice is recorded once.
+  eventKey       String?
+  occurredAt     DateTime        @db.Timestamptz(3)
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  shipment       Shipment        @relation(fields: [shipmentId], references: [id], onDelete: Restrict)
+
+  @@unique([shipmentId, eventKey])
+  @@index([shipmentId, occurredAt, id])
+  @@map("shipment_events")
+}
+
+enum NotificationStatus {
+  /// Written together with the change it is about; not sent yet, or waiting to be tried again.
+  WAITING
+  SENDING
+  SENT
+  /// Every try failed. Staff can try again.
+  FAILED
+  /// Too old to be useful by the time it could be sent.
+  EXPIRED
+}
+
+enum NotificationKind {
+  ORDER_PLACED
+  PAYMENT_CONFIRMED
+  ORDER_PROCESSING
+  ORDER_READY
+  ORDER_CANCELLED
+  SHIPPED
+  TRACKING_ADDED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  DELIVERY_FAILED
+}
+
+/// The outbox: one message to one customer. The text is made when it is sent and never stored.
+model Notification {
+  id            String             @id @default(uuid(7)) @db.Uuid
+  orderId       String             @db.Uuid
+  shipmentId    String?            @db.Uuid
+  kind          NotificationKind
+  channel       String             @default("email")
+  /// The same key is never queued twice.
+  dedupeKey     String             @unique
+  status        NotificationStatus @default(WAITING)
+  attempts      Int                @default(0)
+  nextAttemptAt DateTime           @default(now()) @db.Timestamptz(3)
+  /// While SENDING: when another worker may take it over.
+  lockedUntil   DateTime?          @db.Timestamptz(3)
+  /// "email", or "development" when it was only written to a file.
+  sentBy        String?
+  sentAt        DateTime?          @db.Timestamptz(3)
+  createdAt     DateTime           @default(now()) @db.Timestamptz(3)
+  order         Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  shipment      Shipment?          @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  tries         NotificationTry[]
+
+  @@index([orderId, createdAt])
+  @@index([nextAttemptAt], where: raw("status = 'WAITING' OR status = 'SENDING'"))
+  @@index([status, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+/// One attempt to send. Holds no address and no text.
+model NotificationTry {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  notificationId String       @db.Uuid
+  ok             Boolean
+  error          String?
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@index([notificationId, createdAt])
+  @@map("notification_tries")
+}
+
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  /// Received, looked at and closed.
+  INSPECTED
+}
+
+enum Inspection {
+  RESELLABLE
+  NOT_RESELLABLE
+}
+
+/// Separate from money: closing a return never says that a refund was sent.
+model ReturnRequest {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  orderId       String       @db.Uuid
+  orderItemId   String       @db.Uuid
+  quantity      Int
+  reason        String
+  status        ReturnStatus @default(REQUESTED)
+  inspection    Inspection?
+  /// True once the pieces were added back to stock.
+  restocked     Boolean      @default(false)
+  /// Internal.
+  staffNote     String       @default("")
+  handledById   String?      @db.Uuid
+  handledByName String?
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  order         Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem     OrderItem    @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([orderItemId])
+  @@index([status, createdAt])
+  @@map("return_requests")
+}
+
+// ---------------------------------------------------------------- payments
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  /// Paystack's word for "not finished". A late success is still accepted.
+  ABANDONED
+  REVERSED
+}
+
+/// One attempt to pay an order. Holds no card details.
+model Payment {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  orderId          String        @db.Uuid
+  provider         String
+  reference        String        @unique
+  /// Paystack's IDs are larger than a normal integer.
+  providerId       BigInt?
+  amount           BigInt
+  currency         String        @db.Char(3)
+  /// What was sent to the provider, to compare with what comes back.
+  email            String
+  status           PaymentStatus @default(PENDING)
+  authorizationUrl String?
+  accessCode       String?
+  channel          String?
+  failureReason    String?
+  initializedAt    DateTime?     @db.Timestamptz(3)
+  lastCheckedAt    DateTime?     @db.Timestamptz(3)
+  verifiedAt       DateTime?     @db.Timestamptz(3)
+  /// Set on the one payment that paid the order. A second successful payment never gets it.
+  appliedAt        DateTime?     @db.Timestamptz(3)
+  createdAt        DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @db.Timestamptz(3)
+  order            Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, providerId])
+  // Two clicks at once cannot open two attempts.
+  @@unique([orderId], map: "one_pending_payment", where: raw("status = 'PENDING'"))
+  @@unique([orderId], map: "one_applied_payment", where: raw("\"appliedAt\" IS NOT NULL"))
+  @@index([orderId, createdAt(sort: Desc)])
+  @@index([status, lastCheckedAt])
+  @@map("payments")
+}
+
+enum WebhookStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
+}
+
+/// Each webhook once, however often it is delivered. The body is not kept: it has customer details.
+model PaymentWebhook {
+  id          String        @id @default(uuid(7)) @db.Uuid
+  provider    String
+  eventKey    String        @unique
+  event       String
+  reference   String?
+  status      WebhookStatus @default(RECEIVED)
+  deliveries  Int           @default(1)
+  error       String?
+  receivedAt  DateTime      @default(now()) @db.Timestamptz(3)
+  processedAt DateTime?     @db.Timestamptz(3)
+
+  @@index([reference])
+  @@index([status, receivedAt])
+  @@map("payment_webhooks")
+}

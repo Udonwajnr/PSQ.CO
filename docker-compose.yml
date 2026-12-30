@@ -1,0 +1,25 @@
+# Local development only.
+name: u3-commerce
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: store
+      # For this container only; it listens on this computer alone.
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: u3_commerce
+    ports:
+      # 5435, because other projects often use 5432 to 5434.
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "store", "-d", "u3_commerce"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  postgres-data:
+  # Not used any more: the catalogue from before the move to PostgreSQL. Remove it with
+  # `docker volume rm u3-commerce_mongo-data` once nobody needs it.
+  mongo-data:
