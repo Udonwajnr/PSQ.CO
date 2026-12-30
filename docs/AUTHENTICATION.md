@@ -20,7 +20,7 @@ Alternatives considered: Auth.js (version 5 is still a beta, and password sign-i
 | Variable             | Needed        | Purpose                                                                       |
 | -------------------- | ------------- | ----------------------------------------------------------------------------- |
 | `AUTH_SECRET`        | Always        | Signs cookies. At least 32 random characters, different per environment       |
-| `SMTP_URL`           | In production | Any SMTP provider. Without it, registration and resets answer 503             |
+| `SMTP_URL`           | In production | Any SMTP provider. Without it, password resets answer 503                     |
 | `EMAIL_FROM`         | With SMTP     | The sender, on a domain verified with the provider                            |
 | `TRUSTED_PROXY_HOPS` | Sometimes     | Proxies in front of the server, default 1. Wrong values weaken attempt limits |
 
@@ -46,11 +46,11 @@ Expired sessions, links, invitations and counters are ignored, and deleted by `n
 
 ## Flows
 
-**Register.** Creates an unconfirmed `CUSTOMER` and emails a link. The answer is identical when the address is taken; its owner gets a different email instead.
+**Register.** Creates a `CUSTOMER` and signs in at once. No email service is needed. A taken address gets a 409, so the form does tell whether an address has an account; attempt limits slow down anyone checking many. With an email service, a link to confirm the address is sent too, but nothing requires it.
 
-**Confirm.** The link works once, for 24 hours, and asks for the password. That matters: anyone can register someone else's address, and without the password one careless click would open an account whose password a stranger knows. Success signs in.
+**Confirm (optional).** The link works once, for 24 hours, and asks for the password. That matters: anyone can register someone else's address, and without the password one careless click would open an account whose password a stranger knows. Success signs in.
 
-**Sign in.** A wrong password and an unknown address get the same answer. "Not confirmed" and "suspended" appear only after the right password.
+**Sign in.** A wrong password and an unknown address get the same answer. "Suspended" appears only after the right password.
 
 **Session.** The cookie is `HttpOnly`, `SameSite=Lax`, and `Secure` everywhere but `http://localhost`. It lasts 30 days for customers and 12 hours for staff, counted from sign-in. Every request looks the session up, so signing out, "sign out everywhere", suspension and role changes work at once. There is no cookie cache.
 

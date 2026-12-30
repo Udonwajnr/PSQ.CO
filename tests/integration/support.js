@@ -68,7 +68,10 @@ export async function signInAs({ email, role = "CUSTOMER", permissions = [], ip 
   const { register } = await import("@/server/modules/identity");
   const login = await import("@/app/api/auth/login/route");
   if (!(await db.user.findUnique({ where: { email } }))) {
-    await register({ firstName: "Test", lastName: "Person", email, password: PASSWORD }, { defer: () => {} });
+    await register({ firstName: "Test", lastName: "Person", email, password: PASSWORD }, new Headers(), {
+      defer: () => {},
+    });
+    await db.session.deleteMany({ where: { user: { email } } }); // Registering signs in too.
   }
   const user = await db.user.update({
     where: { email },

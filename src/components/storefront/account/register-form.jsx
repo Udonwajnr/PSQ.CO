@@ -1,17 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { useForm } from "@/hooks/use-form";
 import { sendJson } from "@/lib/api";
 import { emailProblem, newPasswordProblem, PASSWORD_MIN, required } from "@/lib/form-checks";
+import { leaveTo } from "@/lib/leave-to";
 import { FormFailure, PasswordField, TextField } from "@/components/shared/form-field";
 import { SubmitButton } from "@/components/shared/submit-button";
 import { FieldGroup } from "@/components/ui/field";
-import { SentNotice } from "@/components/storefront/account/sent-notice";
 import { TextLink } from "@/components/storefront/text-link";
 
 export function RegisterForm() {
-  const [sent, setSent] = useState(null);
   const { formProps, field, failure, pending } = useForm({
     id: "register",
     checks: {
@@ -21,23 +19,10 @@ export function RegisterForm() {
       password: newPasswordProblem,
     },
     submit: async (values) => {
-      const { delivery } = await sendJson("/api/auth/register", { body: values });
-      setSent({ delivery, email: values.email.trim() });
+      await sendJson("/api/auth/register", { body: values });
+      return leaveTo("/account");
     },
   });
-
-  if (sent) {
-    return (
-      <SentNotice title="Check your email" delivery={sent.delivery}>
-        <p>
-          The next step is in the inbox of <strong className="break-all">{sent.email}</strong>. Open the link
-          there to confirm your address. It works for 24 hours.
-        </p>
-        <p>Nothing after a few minutes? Look in your spam folder, or sign in to have it sent again.</p>
-        <TextLink href="/login">Sign in</TextLink>
-      </SentNotice>
-    );
-  }
 
   return (
     <form {...formProps}>

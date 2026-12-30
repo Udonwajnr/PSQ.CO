@@ -178,10 +178,10 @@ A change saves its message in the same transaction and sending comes later. See 
 
 ## Open decisions
 
-| Decision                                  | Needed by                           |
-| ----------------------------------------- | ----------------------------------- |
-| Hosting, see DEPLOYMENT.md                | Launch                              |
-| Email provider                            | Before anyone can register or order |
-| Delivery areas, prices and times          | Launch                              |
-| Time to pay, stock hold and return window | Launch                              |
-| Store currency, assumed NGN               | Before real products are entered    |
+| Decision                                  | Needed by                            |
+| ----------------------------------------- | ------------------------------------ |
+| Hosting, see DEPLOYMENT.md                | Launch                               |
+| Email provider                            | For password resets and order emails |
+| Delivery areas, prices and times          | Launch                               |
+| Time to pay, stock hold and return window | Launch                               |
+| Store currency, assumed NGN               | Before real products are entered     |

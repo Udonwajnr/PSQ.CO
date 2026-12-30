@@ -15,7 +15,7 @@ export async function findSession(headers) {
   if (!headers.get("cookie")) return null;
   const engine = getEngine();
   const found = await engine.api.getSession({ headers });
-  if (!found || found.user.status !== "active" || !found.user.emailVerified) return null;
+  if (!found || found.user.status !== "active") return null;
   return { sessionId: found.session.id, actor: toActor(found.user), profile: toProfile(found.user) };
 }
 
@@ -34,13 +34,8 @@ export async function logIn({ email, password }, headers) {
     });
     return { needsCode: response.twoFactorRedirect === true, cookies: answer.getSetCookie() };
   } catch (error) {
-    // The last two are only reached with the right password, so they tell a stranger nothing.
+    // The last one is only reached with the right password, so it tells a stranger nothing.
     if (error.body?.code === "INVALID_EMAIL_OR_PASSWORD") throw wrongLogin();
-    if (error.body?.code === "EMAIL_NOT_VERIFIED") {
-      throw forbidden("Confirm your email address first.", {
-        details: [{ field: "email", message: "Not confirmed yet." }],
-      });
-    }
     if (error.body?.code === "FAILED_TO_CREATE_SESSION") {
       throw forbidden("This account has been suspended. Contact the store.");
     }

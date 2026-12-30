@@ -1,8 +1,8 @@
 import "server-only";
 import { getDatabase } from "@/server/db/connection";
-import { unauthenticated } from "@/server/errors/app-error";
+import { conflict, unauthenticated } from "@/server/errors/app-error";
 import {
-  alreadyRegisteredMessage,
+  canSendEmail,
   deliver,
   deliveryMode,
   passwordChangedMessage,
@@ -22,30 +22,38 @@ const immediately = (work) => work();
 
 const findUser = (where) => getDatabase().user.findFirst({ where });
 
-/** Creates an unconfirmed customer. Does nothing, silently, when the address is taken. */
+/** Opens a customer account. False, changing nothing, when the address is taken. */
 export async function createCustomer({ firstName, lastName, email, password }) {
   const engine = getEngine();
   try {
-    await engine.api.signUpEmail({
+    const answer = await engine.api.signUpEmail({
       body: { name: `${firstName} ${lastName}`, firstName, lastName, email, password },
     });
+    // For a taken address Better Auth answers with an invented user, so compare it with the real one.
+    return (await findUser({ email }))?.id === answer.user.id;
   } catch (error) {
     // Two registrations at once: the unique index refuses the second one.
     if (!(await findUser({ email }))) throw error;
+    return false;
   }
 }
 
-/** Always the same answer. The email says whether an account was opened or already existed. */
-export async function register(input, { defer = immediately } = {}) {
-  const delivery = deliveryMode();
-  await createCustomer(input);
-  await defer(async () => {
-    const user = await findUser({ email: input.email });
-    if (user?.status !== "active") return;
-    if (user.emailVerified) await deliver(alreadyRegisteredMessage(user.email));
-    else await sendVerification(user);
-  });
-  return { delivery };
+/**
+ * Opens an account and signs in. No email is needed; when the server can send one, a link to confirm
+ * the address goes out too, but nothing waits for it. Returns the Set-Cookie values.
+ */
+export async function register(input, headers, { defer = immediately } = {}) {
+  if (!(await createCustomer(input))) {
+    const message = "This address already has an account. Sign in instead.";
+    throw conflict(message, { details: [{ field: "email", message }] });
+  }
+  if (canSendEmail()) {
+    await defer(async () => {
+      const user = await findUser({ email: input.email, status: "active", emailVerified: false });
+      if (user) await sendVerification(user);
+    });
+  }
+  return (await logIn(input, headers)).cookies;
 }
 
 const sendVerification = async (user) =>

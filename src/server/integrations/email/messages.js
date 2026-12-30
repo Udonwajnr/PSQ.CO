@@ -72,7 +72,7 @@ export const verificationMessage = (to, token) =>
     kind: "verification",
     to,
     subject: "Confirm your email address",
-    paragraphs: ["Confirm this address to open your account. The link works once, for 24 hours.", IGNORE],
+    paragraphs: ["Confirm that this address is yours. The link works once, for 24 hours.", IGNORE],
     action: { label: "Confirm email", url: link("/verify-email", token) },
   });
 

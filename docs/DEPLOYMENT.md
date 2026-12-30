@@ -41,7 +41,7 @@ npm run launch:check
 
 Run it on the server. It lists what must be fixed and what is worth fixing, changes nothing, shows no secret, and ends with 1 until nothing essential is missing. It cannot see these, so check them by hand:
 
-1. Register, confirm the email and reset a password with a real address.
+1. Register, and reset a password with a real address.
 2. Make a payment in Paystack test mode, and see the webhook arrive. See [Payments](PAYMENTS.md).
 3. Switch to live keys, buy something cheap and refund it.
 4. Replace the sample products, photos and draft texts.

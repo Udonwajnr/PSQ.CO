@@ -5,6 +5,7 @@ import { createClient, db, emptyDatabase, PASSWORD, signInAs } from "./support";
 const outbox = vi.hoisted(() => []);
 vi.mock("@/server/integrations/email/delivery", () => ({
   deliver: async (message) => void outbox.push(message),
+  canSendEmail: () => true,
   deliveryMode: () => "development",
 }));
 const deferred = vi.hoisted(() => []);

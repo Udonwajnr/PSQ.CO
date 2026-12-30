@@ -3,8 +3,10 @@ import { createClient, db, emptyDatabase, PASSWORD, signInAs } from "./support";
 
 /** What would have been emailed. No test sends anything. */
 const outbox = vi.hoisted(() => []);
+const mailReady = vi.hoisted(() => ({ value: true }));
 vi.mock("@/server/integrations/email/delivery", () => ({
   deliver: async (message) => void outbox.push(message),
+  canSendEmail: () => mailReady.value,
   deliveryMode: () => "development",
 }));
 const deferred = vi.hoisted(() => []);
@@ -57,19 +59,26 @@ async function registerAda() {
   return lastToken();
 }
 async function confirmAda() {
-  await post(web, route.verify, { token: await registerAda(), password: PASSWORD });
+  const token = await registerAda();
+  await db.session.deleteMany(); // Only the session that confirming starts.
+  await post(web, route.verify, { token, password: PASSWORD });
 }
 
 beforeEach(async () => {
   await emptyDatabase();
   outbox.length = 0;
+  mailReady.value = true;
   web = createClient();
 });
 
 describe("registration", () => {
-  it("opens an unconfirmed customer, normalizes the email and hashes the password", async () => {
+  it("opens a customer, signs in, normalizes the email and hashes the password", async () => {
     const answer = await post(web, route.register, { ...ADA, email: "  Ada@Example.COM " });
-    expect(answer).toMatchObject({ status: 202, data: { delivery: "development" }, setCookies: [] });
+    expect(answer).toMatchObject({ status: 200, data: { signedIn: true } });
+    expect((await web.call(route.profile.GET)).data).toMatchObject({
+      email: ADA.email,
+      emailVerified: false,
+    });
     expect(await user()).toMatchObject({
       role: "CUSTOMER",
       permissions: [],
@@ -82,22 +91,32 @@ describe("registration", () => {
     expect(outbox).toMatchObject([{ kind: "verification", to: ADA.email }]);
   });
 
-  it("answers identically for an existing account, and tells only its owner", async () => {
-    const first = await post(web, route.register, ADA);
-    await confirmAccount();
-    const second = await post(createClient(), route.register, { ...ADA, password: "another password" });
-    expect([second.status, second.data]).toEqual([first.status, first.data]);
-    expect(await db.user.count()).toBe(1);
-    expect(outbox.at(-1).kind).toBe("already-registered");
-    expect((await logIn(web)).status).toBe(200);
+  it("needs no email service, and lets the person sign in again", async () => {
+    mailReady.value = false;
+    expect((await post(web, route.register, ADA)).status).toBe(200);
+    expect(outbox).toEqual([]);
+    const again = createClient();
+    expect((await logIn(again)).status).toBe(200);
+    expect((await again.call(route.profile.GET)).status).toBe(200);
   });
-  const confirmAccount = () => db.user.update({ where: { email: ADA.email }, data: { emailVerified: true } });
+
+  it("refuses a taken address, and leaves the account and its password alone", async () => {
+    await post(web, route.register, ADA);
+    const stranger = createClient();
+    const second = await post(stranger, route.register, { ...ADA, password: "another password" });
+    expect(second).toMatchObject({ status: 409, setCookies: [] });
+    expect(second.error.details.map(({ field }) => field)).toEqual(["email"]);
+    expect((await stranger.call(route.profile.GET)).status).toBe(401);
+    expect(await db.user.count()).toBe(1);
+    expect((await logIn(createClient(), { password: "another password" })).status).toBe(401);
+    expect((await logIn(createClient())).status).toBe(200);
+  });
 
   it("creates one account when the same address registers many times at once", async () => {
     const answers = await Promise.all(
       Array.from({ length: 5 }, () => post(createClient(), route.register, ADA)),
     );
-    expect(answers.map(({ status }) => status)).toEqual([202, 202, 202, 202, 202]);
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 409, 409, 409, 409]);
     expect(await db.user.count()).toBe(1);
     expect(await db.account.count()).toBe(1);
   });
@@ -194,11 +213,10 @@ describe("signing in and out", () => {
     expect([...wrong.setCookies, ...unknown.setCookies]).toEqual([]);
   });
 
-  it("refuses an unconfirmed or suspended account, but says so only after the right password", async () => {
+  it("refuses a suspended account, but says so only after the right password", async () => {
     await registerAda();
-    expect((await logIn(web)).status).toBe(403);
-    expect((await logIn(web, { password: "wrong password" })).status).toBe(401);
-    await db.user.updateMany({ data: { emailVerified: true, status: "suspended" } });
+    await db.session.deleteMany();
+    await db.user.updateMany({ data: { status: "suspended" } });
     expect((await logIn(web)).status).toBe(403);
     expect((await logIn(web, { password: "wrong password" })).status).toBe(401);
     expect(await db.session.count()).toBe(0);

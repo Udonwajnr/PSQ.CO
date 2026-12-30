@@ -20,7 +20,7 @@ const isHttps = (url) => URL.canParse(url) && new URL(url).protocol === "https:"
 if (!isHttps(siteConfig.url))
   must.push("NEXT_PUBLIC_SITE_URL must be the https:// address, set before building.");
 if (!env.SMTP_URL)
-  must.push("SMTP_URL and EMAIL_FROM are empty, so no email leaves and nobody can register.");
+  must.push("SMTP_URL and EMAIL_FROM are empty, so no email leaves and nobody can reset a password.");
 if (!env.PAYSTACK_SECRET_KEY) must.push("PAYSTACK_SECRET_KEY is empty, so nobody can pay.");
 else if (env.PAYSTACK_SECRET_KEY.startsWith("sk_test_"))
   must.push("Paystack is in test mode. Use the live keys and PAYSTACK_LIVE=yes to take real money.");

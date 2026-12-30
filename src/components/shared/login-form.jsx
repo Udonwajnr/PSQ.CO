@@ -16,32 +16,17 @@ import { FieldGroup } from "@/components/ui/field";
 /** Used by the store and the admin. A full page load follows, so nothing from before signing in is kept. */
 export function LoginForm({ home, line = true, children }) {
   const params = useSearchParams();
-  const [unconfirmed, setUnconfirmed] = useState(null);
-  const [resent, setResent] = useState(false);
   const [needsCode, setNeedsCode] = useState(false);
   const finish = () => leaveTo(safePath(params.get("next"), home));
   const { formProps, field, failure, pending } = useForm({
     id: "login",
     checks: { email: emailProblem, password: currentPasswordProblem },
     submit: async ({ email, password }) => {
-      setUnconfirmed(null);
-      setResent(false);
-      try {
-        const answer = await sendJson("/api/auth/login", { body: { email, password } });
-        if (answer.needsCode) return setNeedsCode(true);
-      } catch (error) {
-        if (error.status === 403 && error.fields?.email) setUnconfirmed(email);
-        throw error;
-      }
+      const answer = await sendJson("/api/auth/login", { body: { email, password } });
+      if (answer.needsCode) return setNeedsCode(true);
       return finish();
     },
   });
-
-  async function resend() {
-    setResent(
-      await sendJson("/api/auth/resend-verification", { body: { email: unconfirmed } }).catch((e) => e),
-    );
-  }
 
   if (needsCode) return <CodeForm line={line} onDone={finish} onRestart={() => setNeedsCode(false)} />;
 
@@ -57,17 +42,6 @@ export function LoginForm({ home, line = true, children }) {
         />
         <PasswordField {...field("password")} autoComplete="current-password" line={line} />
         <FormFailure failure={failure} />
-        {unconfirmed ? (
-          <p role="status" className="text-sm">
-            {resent ? (
-              <ResendResult result={resent} />
-            ) : (
-              <button type="button" onClick={resend} className="min-h-11 underline underline-offset-4">
-                Send the confirmation email again
-              </button>
-            )}
-          </p>
-        ) : null}
         <SubmitButton pending={pending} size={line ? "xl" : "lg"} className="w-full">
           Sign in
         </SubmitButton>
@@ -81,11 +55,4 @@ export function LoginForm({ home, line = true, children }) {
       {children}
     </form>
   );
-}
-
-function ResendResult({ result }) {
-  if (result instanceof Error) return result.message;
-  return result.delivery === "development"
-    ? "Development copy: nothing was sent. The message is in the .dev-mail folder."
-    : "A new confirmation email is on its way.";
 }

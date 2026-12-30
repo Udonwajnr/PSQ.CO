@@ -67,7 +67,10 @@ function createEngine(database) {
     },
     emailAndPassword: {
       enabled: true,
-      requireEmailVerification: true,
+      // Registering needs no email service. A confirmed address is noted, but never required.
+      requireEmailVerification: false,
+      // register() signs in itself, so that sign-in follows one path.
+      autoSignIn: false,
       minPasswordLength: PASSWORD_LENGTH.min,
       maxPasswordLength: PASSWORD_LENGTH.max,
       revokeSessionsOnPasswordReset: true,

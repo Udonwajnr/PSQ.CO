@@ -16,7 +16,11 @@ import {
 
 vi.mock("next/cache", () => ({ revalidateTag: () => {}, cacheTag: () => {}, cacheLife: () => {} }));
 const { deliver, deferred } = vi.hoisted(() => ({ deliver: vi.fn(async () => {}), deferred: [] }));
-vi.mock("@/server/integrations/email/delivery", () => ({ deliver, deliveryMode: () => "email" }));
+vi.mock("@/server/integrations/email/delivery", () => ({
+  deliver,
+  canSendEmail: () => true,
+  deliveryMode: () => "email",
+}));
 vi.mock("next/server", async (original) => ({
   ...(await original()),
   after: (work) => deferred.push(work()),

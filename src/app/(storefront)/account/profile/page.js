@@ -43,9 +43,7 @@ async function Profile() {
       </AccountSection>
       <AccountSection title="Email and password">
         <p className="break-all">{profile.email}</p>
-        <p className="text-sm text-muted-foreground">
-          {profile.emailVerified ? "Confirmed" : "Not confirmed yet"}
-        </p>
+        {profile.emailVerified ? <p className="text-sm text-muted-foreground">Confirmed</p> : null}
         <EmailForm email={profile.email} />
         <div>
           <TextLink href="/forgot-password">Change your password by email</TextLink>
