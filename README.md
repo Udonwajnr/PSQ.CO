@@ -4,6 +4,24 @@ Fashion and jewellery e-commerce platform by U3DEVLABS: a customer storefront, a
 
 **Status: built, not open yet.** Customers can browse, read the blog, buy, pay through Paystack, follow their parcel and write to the store. Staff run orders, stock, parcels, returns, messages and sales reports from the admin. `npm run launch:check` lists what is still missing: live payment keys, an email provider, real delivery prices, approved legal texts and real products (all samples now). See [Deployment](docs/DEPLOYMENT.md).
 
+## What it looks like
+
+![The PSQ.CO homepage: a large worn-ink wordmark above a photograph of a woman wearing silver rings](docs/screenshots/store-home.webp)
+
+| Shop                                                                         | Product                                                                                |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| ![Shop page with colour and price filters](docs/screenshots/store-shop.webp) | ![Product page of an engraved silver cuff](docs/screenshots/store-product.webp)        |
+| **Blog**                                                                     | **Admin, with invented test orders**                                                   |
+| ![Blog page with three posts](docs/screenshots/store-blog.webp)              | ![Admin overview with revenue, orders and stock](docs/screenshots/admin-overview.webp) |
+
+<p>
+  <img src="docs/screenshots/store-home-phone.webp" width="32%" alt="Homepage on a phone">
+  <img src="docs/screenshots/store-product-phone.webp" width="32%" alt="Product page on a phone">
+  <img src="docs/screenshots/store-post-phone.webp" width="32%" alt="Blog post on a phone">
+</p>
+
+More in [docs/screenshots](docs/screenshots). Products, prices and copy are samples.
+
 ## Run it locally
 
 You need Node 22 or newer and Docker.
